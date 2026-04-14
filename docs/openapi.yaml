@@ -1,0 +1,793 @@
+openapi: 3.0.3
+info:
+  title: Translation Management Service API
+  description: |
+    API-driven translation management service for managing multilingual translations.
+    Supports multiple locales, tagging for context, CRUD operations, search, and
+    optimized JSON export for frontend applications.
+  version: 1.0.0
+  contact:
+    name: API Support
+
+servers:
+  - url: http://localhost:8000/api
+    description: Local development server
+  - url: http://localhost/api
+    description: Docker development server
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: Sanctum Token
+
+  schemas:
+    Locale:
+      type: object
+      properties:
+        id:
+          type: integer
+          example: 1
+        code:
+          type: string
+          maxLength: 10
+          example: "en"
+        name:
+          type: string
+          maxLength: 100
+          example: "English"
+
+    Tag:
+      type: object
+      properties:
+        id:
+          type: integer
+          example: 1
+        name:
+          type: string
+          maxLength: 100
+          example: "web"
+
+    Translation:
+      type: object
+      properties:
+        id:
+          type: integer
+          example: 1
+        locale:
+          $ref: '#/components/schemas/Locale'
+        group:
+          type: string
+          example: "messages"
+        key:
+          type: string
+          example: "welcome"
+        value:
+          type: string
+          example: "Welcome to our application"
+        tags:
+          type: array
+          items:
+            $ref: '#/components/schemas/Tag'
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    PaginationMeta:
+      type: object
+      properties:
+        current_page:
+          type: integer
+        from:
+          type: integer
+        last_page:
+          type: integer
+        per_page:
+          type: integer
+        to:
+          type: integer
+        total:
+          type: integer
+
+    PaginationLinks:
+      type: object
+      properties:
+        first:
+          type: string
+        last:
+          type: string
+        prev:
+          type: string
+          nullable: true
+        next:
+          type: string
+          nullable: true
+
+    Error:
+      type: object
+      properties:
+        message:
+          type: string
+        errors:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              type: string
+
+  responses:
+    Unauthenticated:
+      description: Authentication required
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              message:
+                type: string
+                example: "Unauthenticated."
+
+    NotFound:
+      description: Resource not found
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              message:
+                type: string
+                example: "Translation not found."
+
+    ValidationError:
+      description: Validation error
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+
+security:
+  - bearerAuth: []
+
+paths:
+  /register:
+    post:
+      tags: [Authentication]
+      summary: Register a new user
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, email, password, password_confirmation]
+              properties:
+                name:
+                  type: string
+                  example: "John Doe"
+                email:
+                  type: string
+                  format: email
+                  example: "john@example.com"
+                password:
+                  type: string
+                  minLength: 8
+                  example: "password123"
+                password_confirmation:
+                  type: string
+                  example: "password123"
+      responses:
+        '201':
+          description: User registered successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                  user:
+                    type: object
+                    properties:
+                      id:
+                        type: integer
+                      name:
+                        type: string
+                      email:
+                        type: string
+                  token:
+                    type: string
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+  /login:
+    post:
+      tags: [Authentication]
+      summary: Login and get API token
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email:
+                  type: string
+                  format: email
+                  example: "john@example.com"
+                password:
+                  type: string
+                  example: "password123"
+      responses:
+        '200':
+          description: Login successful
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                  user:
+                    type: object
+                    properties:
+                      id:
+                        type: integer
+                      name:
+                        type: string
+                      email:
+                        type: string
+                  token:
+                    type: string
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+  /logout:
+    post:
+      tags: [Authentication]
+      summary: Logout (revoke current token)
+      responses:
+        '200':
+          description: Logged out successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: "Logged out successfully."
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+
+  /locales:
+    get:
+      tags: [Locales]
+      summary: List all locales
+      responses:
+        '200':
+          description: List of locales
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Locale'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+
+    post:
+      tags: [Locales]
+      summary: Create a new locale
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code, name]
+              properties:
+                code:
+                  type: string
+                  maxLength: 10
+                  example: "en"
+                name:
+                  type: string
+                  maxLength: 100
+                  example: "English"
+      responses:
+        '201':
+          description: Locale created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Locale'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+  /locales/{id}:
+    get:
+      tags: [Locales]
+      summary: Get a specific locale
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Locale details
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Locale'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+    put:
+      tags: [Locales]
+      summary: Update a locale
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                code:
+                  type: string
+                  maxLength: 10
+                name:
+                  type: string
+                  maxLength: 100
+      responses:
+        '200':
+          description: Locale updated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Locale'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+    delete:
+      tags: [Locales]
+      summary: Delete a locale
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Locale deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /tags:
+    get:
+      tags: [Tags]
+      summary: List all tags
+      responses:
+        '200':
+          description: List of tags
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Tag'
+
+    post:
+      tags: [Tags]
+      summary: Create a new tag
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name:
+                  type: string
+                  maxLength: 100
+                  example: "mobile"
+      responses:
+        '201':
+          description: Tag created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Tag'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+  /tags/{id}:
+    get:
+      tags: [Tags]
+      summary: Get a specific tag
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Tag details
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Tag'
+
+    put:
+      tags: [Tags]
+      summary: Update a tag
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                  maxLength: 100
+      responses:
+        '200':
+          description: Tag updated
+
+    delete:
+      tags: [Tags]
+      summary: Delete a tag
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Tag deleted
+
+  /translations:
+    get:
+      tags: [Translations]
+      summary: List translations (paginated)
+      parameters:
+        - name: per_page
+          in: query
+          schema:
+            type: integer
+            default: 20
+            maximum: 100
+        - name: locale_id
+          in: query
+          schema:
+            type: integer
+          description: Filter by locale ID
+        - name: group
+          in: query
+          schema:
+            type: string
+          description: Filter by group
+        - name: tag
+          in: query
+          schema:
+            type: string
+          description: Filter by tag name
+      responses:
+        '200':
+          description: Paginated list of translations
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Translation'
+                  links:
+                    $ref: '#/components/schemas/PaginationLinks'
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+
+    post:
+      tags: [Translations]
+      summary: Create a new translation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [locale_id, key, value]
+              properties:
+                locale_id:
+                  type: integer
+                  example: 1
+                group:
+                  type: string
+                  default: "general"
+                  example: "messages"
+                key:
+                  type: string
+                  example: "welcome"
+                value:
+                  type: string
+                  example: "Welcome to our application"
+                tags:
+                  type: array
+                  items:
+                    type: integer
+                  example: [1, 2]
+      responses:
+        '201':
+          description: Translation created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Translation'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+  /translations/{id}:
+    get:
+      tags: [Translations]
+      summary: Get a specific translation
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Translation details
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Translation'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+    put:
+      tags: [Translations]
+      summary: Update a translation
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                locale_id:
+                  type: integer
+                group:
+                  type: string
+                key:
+                  type: string
+                value:
+                  type: string
+                tags:
+                  type: array
+                  items:
+                    type: integer
+      responses:
+        '200':
+          description: Translation updated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Translation'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+    delete:
+      tags: [Translations]
+      summary: Delete a translation
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Translation deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /translations/search:
+    get:
+      tags: [Translations]
+      summary: Search translations
+      description: |
+        Search translations by key, value, locale, group, or tags.
+        All parameters are optional and can be combined.
+      parameters:
+        - name: key
+          in: query
+          schema:
+            type: string
+          description: Search by translation key (partial match)
+        - name: value
+          in: query
+          schema:
+            type: string
+          description: Search by translation value (partial match)
+        - name: locale
+          in: query
+          schema:
+            type: string
+          description: Filter by locale code (e.g., 'en', 'fr')
+        - name: group
+          in: query
+          schema:
+            type: string
+          description: Filter by group name
+        - name: tags
+          in: query
+          schema:
+            type: string
+          description: Filter by tag names (comma-separated)
+        - name: per_page
+          in: query
+          schema:
+            type: integer
+            default: 20
+            maximum: 100
+      responses:
+        '200':
+          description: Search results
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Translation'
+                  links:
+                    $ref: '#/components/schemas/PaginationLinks'
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+
+  /export/{locale}:
+    get:
+      tags: [Export]
+      summary: Export translations for frontend consumption
+      description: |
+        Returns a JSON object grouped by translation group, optimized for
+        frontend applications like Vue.js. Results are cached for performance
+        and automatically invalidated when translations are modified.
+
+        Supports CDN caching via Cache-Control and CDN-Cache-Control headers.
+      parameters:
+        - name: locale
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Locale code (e.g., 'en', 'fr', 'es')
+          example: "en"
+        - name: group
+          in: query
+          schema:
+            type: string
+          description: Filter by group name
+        - name: tags
+          in: query
+          schema:
+            type: string
+          description: Filter by tag names (comma-separated)
+      responses:
+        '200':
+          description: Exported translations
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+              description: Browser cache directives
+            CDN-Cache-Control:
+              schema:
+                type: string
+              description: CDN-specific cache directives
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  locale:
+                    type: string
+                    example: "en"
+                  data:
+                    type: object
+                    additionalProperties:
+                      type: object
+                      additionalProperties:
+                        type: string
+                    example:
+                      messages:
+                        welcome: "Welcome to our application"
+                        goodbye: "Goodbye!"
+                      auth:
+                        login: "Login"
+                        register: "Register"
